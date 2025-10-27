@@ -44,7 +44,7 @@ typedef struct {
   int      num_chars;
   uint8_t  flags;
 } Threegen;
-#define THREEGEN_NULL_LITERAL SSC_COMPOUND_LITERAL(Threegen, 0)
+#define THREEGEN_NULL_LITERAL SSC_STRUCT_LITERAL(Threegen, 0)
 
 #define R_ SSC_RESTRICT
 SSC_BEGIN_C_DECLS

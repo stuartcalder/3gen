@@ -12,9 +12,9 @@
   #define ALLOC_(Alignment, Size) SSC_alignedMallocOrDie(Alignment, Size)
   #define DEALLOC_(Ptr)           SSC_alignedFree(Ptr)
 #else
-  #define LOCK_INIT_ /* Nil. */
-  #define LOCK_M_    /* Nil. */
-  #define ULOCK_M_   /* Nil. */
+  #define LOCK_INIT_    /* Nil. */
+  #define LOCK_M_(...)  /* Nil. */
+  #define ULOCK_M_(...) /* Nil. */
   #define ALLOC_(Discard_, Size) SSC_mallocOrDie(Size)
   #define DEALLOC_(Ptr)          free(Ptr)
 #endif
@@ -25,7 +25,7 @@ typedef struct {
   uint8_t    ent_bytes  [THREEGEN_ENT_BUF_SIZE];
   uint8_t    passwd     [THREEGEN_PW_BUF_SIZE];
 } Crypto;
-#define CRYPTO_NULL_LITERAL SSC_COMPOUND_LITERAL(Crypto, 0)
+#define CRYPTO_NULL_LITERAL SSC_STRUCT_LITERAL(Crypto, 0)
 
 void set_character_table (Threegen* ctx)
 {
@@ -95,17 +95,18 @@ supplement_entropy_(TSC_CSPRNG* R_ csprng, uint8_t* R_ buffer)
   uint8_t* hash = buffer;
   uint8_t* keyboard_input = hash + TSC_THREEFISH512_BLOCK_BYTES;
   SSC_Terminal_init();
-  int num_input_chars = SSC_Terminal_getPassword(keyboard_input,
+  int num_input_chars = SSC_Terminal_getPassword(
+    keyboard_input,
     ENT_PROMPT_,
     1,
     THREEGEN_MAX_ENT_SIZE,
     (THREEGEN_MAX_ENT_SIZE + 1));
   SSC_Terminal_end();
   TSC_Skein512_hashNative(
-   &csprng->skein512,
-   hash,
-   keyboard_input,
-   num_input_chars);
+    &csprng->skein512,
+    hash,
+    keyboard_input,
+    num_input_chars);
   TSC_CSPRNG_reseedFromBytes(csprng, hash);
 }
 
@@ -162,9 +163,12 @@ void threegen (int argc, char** argv, Threegen* R_ ctx)
 {
   LOCK_INIT_;
   Crypto* crypto;
-  SSC_assertMsg(SSC_NULL != (crypto = (Crypto*)ALLOC_(SSC_MemLock_Global.page_size, sizeof(Crypto))),
-  "Error: Memory allocation failure!\n");
+  SSC_assertMsg(
+    SSC_NULL != (crypto = (Crypto*)ALLOC_(SSC_MemLock_Global.page_size, sizeof(Crypto))),
+    "Error: Memory allocation failure!\n"
+  );
   LOCK_M_(crypto, sizeof(crypto));
+  *crypto = CRYPTO_NULL_LITERAL;
   TSC_CSPRNG_init(&crypto->csprng);
   SSC_assert(argc);
   SSC_processCommandLineArgs(argc - 1, argv + 1, N_SHORTS_, shorts, N_LONGS_, longs, ctx, password_size_argproc);

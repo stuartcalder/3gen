@@ -1,5 +1,5 @@
 #include "CommandLineArg.h"
-#include <SSC/String.h>
+#include <SSC/SSC_String.h>
 
 #define R_          SSC_RESTRICT
 #define PROC_(name) int name##_argproc(const int argc, char** R_ argv, const int off, void* R_ v)
