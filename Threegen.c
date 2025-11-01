@@ -50,6 +50,7 @@ void set_character_table (Threegen* ctx)
     '}', '~'
   };
   SSC_STATIC_ASSERT(sizeof(Symbol_Set) == THREEGEN_NUM_SYMBOLS, "Set size mismatch.");
+
   uint8_t* character = ctx->character_table;
   bool one_is_valid = false;
   if (ctx->flags & THREEGEN_USE_LCASE) {
@@ -110,6 +111,22 @@ supplement_entropy_(TSC_CSPRNG* R_ csprng, uint8_t* R_ buffer)
   TSC_CSPRNG_reseedFromBytes(csprng, hash);
 }
 
+#if 1
+static size_t
+generate_password_(
+ Threegen* R_       ctx,
+ TSC_CSPRNG* R_     rng,
+ uint8_t*  R_       pw,
+ const uint64_t* R_ rand_words)
+{
+  memset(pw, 0, THREEGEN_PW_BUF_SIZE);
+  for (int i = 0; i < ctx->requested_pw_size; ++i) {
+    uint64_t offset = TSC_CSPRNG_getRandomU64InRange(rng, UINT64_C(0), (uint64_t)ctx->num_chars);
+    pw[i] = ctx->character_table[offset];
+  }
+  return strlen((char*)pw);
+}
+#else
 static size_t
 generate_password_(
  Threegen* R_       ctx,
@@ -133,31 +150,30 @@ generate_password_(
   }
   return strlen((char*)pw);
 }
+#endif
 
 static const SSC_ArgLong longs[] = {
-  SSC_ARGLONG_LITERAL(all_argproc, "all"),
-  SSC_ARGLONG_LITERAL(digit_argproc, "digit"),
+  SSC_ARGLONG_LITERAL(all_argproc,     "all"),
+  SSC_ARGLONG_LITERAL(digit_argproc,   "digit"),
   SSC_ARGLONG_LITERAL(entropy_argproc, "entropy"),
-  SSC_ARGLONG_LITERAL(format_argproc, "format"),
-  SSC_ARGLONG_LITERAL(help_argproc, "help"),
-  SSC_ARGLONG_LITERAL(lower_argproc, "lower"),
-  SSC_ARGLONG_LITERAL(symbol_argproc, "symbol"),
-  SSC_ARGLONG_LITERAL(upper_argproc, "upper"),
-  SSC_ARGLONG_NULL_LITERAL
+  SSC_ARGLONG_LITERAL(format_argproc,  "format"),
+  SSC_ARGLONG_LITERAL(help_argproc,    "help"),
+  SSC_ARGLONG_LITERAL(lower_argproc,   "lower"),
+  SSC_ARGLONG_LITERAL(symbol_argproc,  "symbol"),
+  SSC_ARGLONG_LITERAL(upper_argproc,   "upper"),
 };
-#define N_LONGS_ ((sizeof(longs) / sizeof(SSC_ArgLong)) - 1)
+#define N_LONGS_ (sizeof(longs) / sizeof(SSC_ArgLong))
 static const SSC_ArgShort shorts[] = {
   SSC_ARGSHORT_LITERAL(entropy_argproc, 'E'),
-  SSC_ARGSHORT_LITERAL(all_argproc, 'a'),
-  SSC_ARGSHORT_LITERAL(digit_argproc, 'd'),
-  SSC_ARGSHORT_LITERAL(format_argproc, 'f'),
-  SSC_ARGSHORT_LITERAL(help_argproc, 'h'),
-  SSC_ARGSHORT_LITERAL(lower_argproc, 'l'),
-  SSC_ARGSHORT_LITERAL(symbol_argproc, 's'),
-  SSC_ARGSHORT_LITERAL(upper_argproc, 'u'),
-  SSC_ARGSHORT_NULL_LITERAL
+  SSC_ARGSHORT_LITERAL(all_argproc,     'a'),
+  SSC_ARGSHORT_LITERAL(digit_argproc,   'd'),
+  SSC_ARGSHORT_LITERAL(format_argproc,  'f'),
+  SSC_ARGSHORT_LITERAL(help_argproc,    'h'),
+  SSC_ARGSHORT_LITERAL(lower_argproc,   'l'),
+  SSC_ARGSHORT_LITERAL(symbol_argproc,  's'),
+  SSC_ARGSHORT_LITERAL(upper_argproc,   'u'),
 };
-#define N_SHORTS_ ((sizeof(shorts) / sizeof(SSC_ArgShort)) - 1)
+#define N_SHORTS_ (sizeof(shorts) / sizeof(SSC_ArgShort))
 
 void threegen (int argc, char** argv, Threegen* R_ ctx)
 {
@@ -167,7 +183,7 @@ void threegen (int argc, char** argv, Threegen* R_ ctx)
     SSC_NULL != (crypto = (Crypto*)ALLOC_(SSC_MemLock_Global.page_size, sizeof(Crypto))),
     "Error: Memory allocation failure!\n"
   );
-  LOCK_M_(crypto, sizeof(crypto));
+  LOCK_M_(crypto, sizeof(*crypto));
   *crypto = CRYPTO_NULL_LITERAL;
   TSC_CSPRNG_init(&crypto->csprng);
   SSC_assert(argc);
@@ -180,7 +196,7 @@ void threegen (int argc, char** argv, Threegen* R_ ctx)
    &crypto->csprng,
    (uint8_t*)crypto->rand_bytes,
    sizeof(crypto->rand_bytes));
-  const int size = generate_password_(ctx, crypto->passwd, crypto->rand_bytes);
+  const int size = generate_password_(ctx, &crypto->csprng, crypto->passwd, crypto->rand_bytes);
   if (ctx->flags & THREEGEN_USE_FORMATTING) {
     enum {
       CHARS_PER_BLOCK_ = 5,
@@ -193,7 +209,7 @@ void threegen (int argc, char** argv, Threegen* R_ ctx)
       fwrite(pw, 1, CHARS_PER_BLOCK_, stdout);
       pw         += CHARS_PER_BLOCK_;
       chars_left -= CHARS_PER_BLOCK_;
-      if (!(--blocks_left)) {
+      if ((--blocks_left) == 0) {
         blocks_left = BLOCKS_PER_LINE_;
         putchar('\n');
       }
@@ -210,7 +226,7 @@ void threegen (int argc, char** argv, Threegen* R_ ctx)
     putchar('\n');
   }
   SSC_secureZero(crypto, sizeof(*crypto));
-  ULOCK_M_(crypto, sizeof(crypto));
+  ULOCK_M_(crypto, sizeof(*crypto));
   DEALLOC_(crypto);
   SSC_secureZero(ctx, sizeof(*ctx));
 }
